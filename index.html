@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>김 서린 창문 낙서</title>
-<meta name="claude:search" content="눈 오는 밤, 김이 서린 창문에 손가락으로 낙서하는 그림판. 문지르면 바깥 야경이 비치고 물방울이 흘러내리며, 입김으로 지우고 도장, 손글씨, 사진 선화를 찍고 PNG나 움직이는 GIF로 저장한다. Foggy window finger drawing, steamy glass doodle toy.">
+<meta name="claude:search" content="눈 오는 밤, 김이 서린 창문에 손가락으로 낙서하는 그림판. 문지르면 바깥 야경이 비치고 물방울이 흘러내리며, 입김으로 지우고 도장, 손글씨, 그린 것은 저장되지 않고 새로 열면 깨끗한 창문이 된다. 사진 선화를 찍고 PNG나 움직이는 GIF로 저장한다. Foggy window finger drawing, steamy glass doodle toy.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Nanum+Pen+Script&family=Gaegu:wght@700&family=Caveat:wght@600&display=swap">
 <style>
 /* 페이퍼로지(Paperlogy) — 이주임·김도균, SIL Open Font License 1.1, https://openfontlicense.org */
@@ -51,7 +51,7 @@ p{margin:8px 0 0;font-size:13px;opacity:.85}
 <div id="dock">
  <div class="pop" id="pStamp" hidden><div id="stamps"></div></div>
  <div class="pop" id="pText" hidden>
-  <div class="row"><input id="txt" maxlength="40" aria-label="창문에 쓸 글씨" placeholder="창문에 쓸 글씨"><button class="go" id="txtGo">쓰기</button></div>
+  <div class="row"><input id="txt" autocomplete="off" maxlength="40" aria-label="창문에 쓸 글씨" placeholder="창문에 쓸 글씨"><button class="go" id="txtGo">쓰기</button></div>
   <div class="row fonts" id="fonts"></div></div>
  <div class="pop" id="pView" hidden>
   <div class="row" id="wx"></div>
@@ -81,11 +81,9 @@ const load=s=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>ok(i);i.onerr
 const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 let S=1,OX=0,OY=0,pw=1,ph=1,fogView=null,img={},base={};
 
-/* ───── 저장되는 상태 ───── */
-const KEY='foggy-window-v1';
+/* ───── 상태: 화면이 열려 있는 동안만 기억하고 어디에도 저장하지 않는다 ───── */
+try{localStorage.removeItem('foggy-window-v1')}catch(e){} // 예전 버전이 남긴 기록 지우기
 let st={items:[],size:16,weather:'snow',fade:false,drip:true,font:0},redoS=[];
-const plain=()=>({...st});
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(plain()))}catch(e){}};
 
 /* ───── 도장 (100×100 안에 직접 그린 선) ───── */
 const STAMPS=[
@@ -200,7 +198,7 @@ const up=e=>{
   const c=cur.get(e.pointerId);if(!c)return;cur.delete(e.pointerId);
   const it=c.it,p=it.p;if(it.t==='f'){p.push([p.at(-1)[0]+.1,p.at(-1)[1],p.at(-1)[2]]);seg(it,p.length-1);p.push([...p.at(-1)]);seg(it,p.length-1);
     if(st.drip&&c.len>70&&Math.random()<.5){const lo=p.reduce((a,b)=>b[1]>a[1]?b:a),d={x:lo[0],y:lo[1]+lo[2]*.3,w:Math.min(5,2+lo[2]*.12),l:Math.round(30+Math.random()*110),at:0};it.d.push(d);if(calm)dripTo(d,d.l);else live.add(d)}}
-  if(!cur.size)document.body.classList.remove('busy');save();ui();
+  if(!cur.size)document.body.classList.remove('busy');ui();
 };
 stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
 
@@ -215,8 +213,7 @@ $('pSize').oninput=e=>{placing.z=+e.target.value;preview()};$('pRot').oninput=e=
 $('pThr').oninput=e=>{pics.set(placing.v,trace(rawPic,+e.target.value));preview()};
 $('pNo').onclick=()=>{placing=null;redraw()};
 $('pOk').onclick=()=>{const o=placing;placing=null;
-  if(o.k==='i'){o.src=pics.get(o.v).toDataURL('image/png')}
-  st.items.push(o);redoS=[];lastDraw=performance.now();save();ui()};
+  st.items.push(o);redoS=[];lastDraw=performance.now();ui()};
 
 /* 사진 → 손가락 선: 주변보다 어두운 선만 남긴다 */
 let rawPic=null;
@@ -275,10 +272,10 @@ function weather(t){
   if(st.weather==='none')return;if(!flakes)flakes=sow();sky(ctx.Snow,t);sky(ctx.Air,t,1,1,true)}
 function tick(t){
   const dt=Math.min(.05,(t-lt)/1e3);lt=t;if(!calm)weather(t/1e3);
-  for(const d of live){d.v=Math.max(8,(d.v||20)+(Math.random()-.45)*30);const to=Math.min(d.l,(d.at||0)+Math.min(d.v,110)*dt+.01);dripTo(d,to);if(to>=d.l){live.delete(d);save()}}
+  for(const d of live){d.v=Math.max(8,(d.v||20)+(Math.random()-.45)*30);const to=Math.min(d.l,(d.at||0)+Math.min(d.v,110)*dt+.01);dripTo(d,to);if(to>=d.l){live.delete(d)}}
   if(st.fade&&!cur.size&&!placing&&st.items.length&&t-lastDraw>5000&&t-fadeT>300){ // 5초 뒤부터 김이 다시 서린다
     fadeT=t;const c=ctx.Fog;screen(c);c.globalCompositeOperation='source-over';c.globalAlpha=.035;c.drawImage(fogView,0,0);c.globalAlpha=1;
-    if(t-lastDraw>45000){st.items=[];redoS=[];redraw();save()}}
+    if(t-lastDraw>45000){st.items=[];redoS=[];redraw()}}
   requestAnimationFrame(tick)}
 
 /* ───── 저장 ───── */
@@ -324,22 +321,22 @@ async function makeGif(){
 let sayT;function say(m){$('msg').textContent=m;$('msg').classList.add('on');clearTimeout(sayT);sayT=setTimeout(()=>$('msg').classList.remove('on'),3200)}
 const PANELS={stamp:'pStamp',text:'pText',view:'pView',save:'pSave'};let open=null;
 function panel(k){open=k;for(const n in PANELS)$(PANELS[n]).hidden=n!==k;ui()}
-const undo=()=>{if(!st.items.length)return;redoS.push(st.items.pop());redraw();save()},redo=()=>{if(!redoS.length)return;st.items.push(redoS.pop());lastDraw=performance.now();redraw();save()};
+const undo=()=>{if(!st.items.length)return;redoS.push(st.items.pop());redraw()},redo=()=>{if(!redoS.length)return;st.items.push(redoS.pop());lastDraw=performance.now();redraw()};
 const ACT={finger(){tool='finger';panel(null)},breath(){tool='breath';panel(null)},stamp(){panel(open==='stamp'?null:'stamp')},text(){panel(open==='text'?null:'text')},pic(){panel(null);$('fPic').click()},undo,redo,
- clear(){if(!st.items.length)return;const old=st.items;st.items=[];redoS=old.slice().reverse();panel(null);redraw();save();if(old.length)say('김이 새로 서렸어요. 다시 누르기로 되살릴 수 있어요')},view(){panel(open==='view'?null:'view')},save(){if(open!=='save'&&!making){gif=null;$('gOut').hidden=true}panel(open==='save'?null:'save')}};
+ clear(){if(!st.items.length)return;const old=st.items;st.items=[];redoS=old.slice().reverse();panel(null);redraw();if(old.length)say('김이 새로 서렸어요. 다시 누르기로 되살릴 수 있어요')},view(){panel(open==='view'?null:'view')},save(){if(open!=='save'&&!making){gif=null;$('gOut').hidden=true}panel(open==='save'?null:'save')}};
 const btn=(k,l)=>`<button class="t" id="b-${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>${l}</button>`;
 $('bar').innerHTML=btn('finger','손가락')+btn('breath','입김')+btn('stamp','도장')+btn('text','글씨')+btn('pic','사진')+'<div class="size"><i></i><input type="range" id="size" min="5" max="90" aria-label="손끝 굵기"><i></i></div>'+btn('undo','되돌리기')+btn('redo','다시')+btn('clear','새 김')+btn('view','창밖')+btn('save','저장');
 for(const k in ACT)$('b-'+k).onclick=ACT[k];
 $('pngGo').onclick=()=>{panel(null);savePng()};$('gGo').onclick=makeGif;$('gSave').onclick=()=>gif&&keep(gif.b,gif.n,'움직이는 창문을 저장했어요');
-$('size').oninput=e=>{st.size=+e.target.value;save()};
+$('size').oninput=e=>{st.size=+e.target.value};
 $('stamps').innerHTML=SHOW.map(i=>[i,STAMPS[i]]).map(([i,s])=>`<button data-i="${i}" aria-label="${s[0]}" title="${s[0]}"><svg viewBox="0 0 100 100"><path d="${s[1]}"${s[2]?' fill="currentColor" stroke-width="1"':''}/></svg></button>`).join('');
 $('stamps').onclick=e=>{const b=e.target.closest('button');if(b)place({k:'s',v:+b.dataset.i})};
 $('fonts').innerHTML=FONTS.map((f,i)=>`<button data-i="${i}" style="font-family:'${f[0]}'">${f[1]}</button>`).join('');
-$('fonts').onclick=e=>{const b=e.target.closest('button');if(b){st.font=+b.dataset.i;$('txt').style.fontFamily=`"${FONTS[st.font][0]}","Nanum Pen Script"`;save();ui()}};
+$('fonts').onclick=e=>{const b=e.target.closest('button');if(b){st.font=+b.dataset.i;$('txt').style.fontFamily=`"${FONTS[st.font][0]}","Nanum Pen Script"`;ui()}};
 const WX=[['snow','눈'],['rain','비'],['none','맑음']];
 $('wx').innerHTML=WX.map(w=>`<button data-w="${w[0]}" style="flex:1">${w[1]}</button>`).join('');
-$('wx').onclick=e=>{const b=e.target.closest('button');if(b){st.weather=b.dataset.w;flakes=null;if(calm)weather(3);save();ui()}};
-$('fade').onclick=()=>{st.fade=!st.fade;lastDraw=performance.now();if(!st.fade)redraw();save();ui()};$('drip').onclick=()=>{st.drip=!st.drip;save();ui()};
+$('wx').onclick=e=>{const b=e.target.closest('button');if(b){st.weather=b.dataset.w;flakes=null;if(calm)weather(3);ui()}};
+$('fade').onclick=()=>{st.fade=!st.fade;lastDraw=performance.now();if(!st.fade)redraw();ui()};$('drip').onclick=()=>{st.drip=!st.drip;ui()};
 const fontReady=(f,v)=>Promise.all([FONTS[f],FONTS[0]].map(x=>document.fonts.load(`${x[2]} 40px "${x[0]}"`,v))).catch(()=>{});
 $('txtGo').onclick=async()=>{const v=$('txt').value.trim();if(!v)return $('txt').focus();await fontReady(st.font,v);$('txt').blur();place({k:'t',v,f:st.font})};
 $('txt').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('txtGo').click()};
@@ -352,15 +349,11 @@ function ui(){
 addEventListener('keydown',e=>{if(e.target.id==='txt')return;const z=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&z==='z'&&!placing){e.preventDefault();e.shiftKey?redo():undo()}else if((e.ctrlKey||e.metaKey)&&z==='y'&&!placing){e.preventDefault();redo()}else if(z==='escape'){if(placing)$('pNo').click();else panel(null)}});
 let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(img.fog)layout()},120)});
 
-async function start(d){
-  if(!d?.items)try{d=JSON.parse(localStorage.getItem(KEY))}catch(_){}
-  if(d?.items){const{hint:_,...r}=d;st={...st,...r}}
+async function start(){
   const n=new Date;$('txt').value=`${n.getFullYear()}. ${n.getMonth()+1}. ${n.getDate()} — Snow Day`;$('txt').style.fontFamily=`"${FONTS[st.font][0]}","Nanum Pen Script"`;$('size').value=st.size;
   const[c,f,r]=await Promise.all([load(SRC.clear),load(SRC.fog),load(SRC.front)]);img={clear:c,fog:f,front:r};base.img={...img};
-  for(const i of st.items)if(i.k==='i'&&i.src)try{pics.set(i.v,await load(i.src))}catch(_){}
   layout();if(calm)weather(3);requestAnimationFrame(tick);
-  const all=st.items.filter(i=>i.k==='t');await Promise.all(all.map(i=>fontReady(i.f,i.v)));if(!cur.size&&all.length)redraw();
 }
-const hot=window.claude?.hot;hot?.snapshot?.(plain);hot?.ready?hot.ready(start):start(hot?.data);
+start();
 }
 </script></body></html>
