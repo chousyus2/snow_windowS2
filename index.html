@@ -127,7 +127,8 @@ const toImg=e=>{const k=pw/innerWidth;return[(e.clientX*k-OX)/S,(e.clientY*k-OY)
 const mark=c=>{if(c===ctx.Fog)dirty=true},world=c=>{mark(c);c.setTransform(S,0,0,S,OX,OY)},screen=c=>{mark(c);c.setTransform(1,0,0,1,0,0)};
 
 /* ───── 문지르기 ───── */
-/* 손글씨 보정: 손떨림은 펴고, 꺾이는 모서리와 글자 크기는 지킨다 */
+/* 손글씨 보정: 손으로 쓴 모양은 그대로 두고 잔떨림만 아주 살짝 줄인다. 세기는 SOFT 하나로 조절 (0이면 보정 없음) */
+const SOFT=2.4;
 const lerp=(a,b,t)=>a+(b-a)*t,clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 function gauss(p,sg,pin=true){ // pin: 양 끝점은 그대로
   const n=p.length,R=Math.min(n-1,Math.ceil(sg*2.600));if(R<1)return p.map(q=>[...q]);
@@ -135,30 +136,18 @@ function gauss(p,sg,pin=true){ // pin: 양 끝점은 그대로
   const at=(i,d)=>i<0?(pin?2*p[0][d]-p[-i][d]:p[0][d]):i>=n?(pin?2*p[n-1][d]-p[2*n-2-i][d]:p[n-1][d]):p[i][d];
   return p.map((_,i)=>{const o=[];for(let d=0;d<D;d++){let a=0,w=0;for(let j=-R;j<=R;j++){const g=k[Math.abs(j)];a+=g*at(i+j,d);w+=g}o.push(a/w)}return o})}
 const fair=(p,sg)=>{const a=gauss(p,sg),b=gauss(a,sg);return a.map((q,i)=>[2*q[0]-b[i][0],2*q[1]-b[i][1]])}; // 두 번 거쳐 동그라미가 쪼그라들지 않게
-function refine(it,done){
+function refine(it){
   const raw=it.p,U=it.u,step=2.500*U,P=[raw[0].slice(0,2)],T=[raw[0][2]],F=[raw[0][3]];
   let L=0,prev=raw[0],need=step;
   for(let i=1;i<raw.length;i++){const q=raw[i];let d=dist(prev,q),a=0;L+=d; // 일정한 간격으로 다시 찍기
     while(d-a>=need){a+=need;const f=a/d;P.push([lerp(prev[0],q[0],f),lerp(prev[1],q[1],f)]);T.push(lerp(prev[2],q[2],f));F.push(lerp(prev[3],q[3],f));need=step}
     need-=d-a;prev=q}
   const e=raw.at(-1);if(P.length>1&&dist(P.at(-1),e)<step*.6){P.pop();T.pop();F.pop()}
-  if(L<it.w*.35||P.length<2)return[[raw[0][0],raw[0][1],it.w]];
+  if(L<it.w*.2||!P.length)return[[raw[0][0],raw[0][1],it.w]];
   P.push(e.slice(0,2));T.push(e[2]);F.push(e[3]);
-  const n=P.length,soft=gauss(P,1.800),K=5,turn=P.map((_,i)=>{if(i<K||i>=n-K)return 0;const a=soft[i-K],b=soft[i],c=soft[i+K],g=Math.atan2(b[1]-a[1],b[0]-a[0]),h=Math.atan2(c[1]-b[1],c[0]-b[0]);return Math.abs(Math.atan2(Math.sin(h-g),Math.cos(h-g)))});
-  const cut=[0];for(let i=K;i<n-K;i++)if(turn[i]>1.250&&turn[i]===Math.max(...turn.slice(i-K,i+K+1))&&i-cut.at(-1)>=K)cut.push(i);cut.push(n-1);
-  let O=[];
-  for(let c=1;c<cut.length;c++){const a=P.slice(cut[c-1],cut[c]+1),m=a.length,sg=clamp(m*.11,1.200,5.500);let b=fair(a,sg);
-    const A=b[0],B=b[m-1],l=dist(A,B); // 거의 곧은 획은 살짝 더 곧게
-    if(m>4&&l>0){let dev=0;for(const q of b)dev=Math.max(dev,Math.abs((B[0]-A[0])*(A[1]-q[1])-(A[0]-q[0])*(B[1]-A[1]))/l);
-      const k=.7*clamp(1.500-dev/(l*.05));if(k)b=b.map((q,i)=>{const t=((q[0]-A[0])*(B[0]-A[0])+(q[1]-A[1])*(B[1]-A[1]))/(l*l);return[lerp(q[0],A[0]+(B[0]-A[0])*t,k),lerp(q[1],A[1]+(B[1]-A[1])*t,k)]})}
-    O=O.concat(c>1?b.slice(1):b)}
-  if(done&&n>14){ // 거의 닫힌 동그라미는 끝을 이어 준다
-    let w=0;for(let i=2;i<n;i++){const g=Math.atan2(O[i-1][1]-O[i-2][1],O[i-1][0]-O[i-2][0]),h=Math.atan2(O[i][1]-O[i-1][1],O[i][0]-O[i-1][0]);w+=Math.atan2(Math.sin(h-g),Math.cos(h-g))}
-    const gap=dist(O[0],O[n-1]);if(Math.abs(w)>4.700&&Math.abs(w)<7.300&&gap<L*.1){const dx=O[0][0]-O[n-1][0],dy=O[0][1]-O[n-1][1];O=O.map((q,i)=>{const t=clamp((i/(n-1)-.55)/.45),z=t*t*(3-2*t);return[q[0]+dx*z,q[1]+dy*z]});it.ring=true}}
-  // 빠르면 가늘게, 느리면 도톰하게
-  let V=O.map((_,i)=>{const a=Math.max(0,i-3),b=Math.min(n-1,i+3),v=(b-a)*step/Math.max(1,T[b]-T[a])/U;return[(1.080-.34*clamp(v/2.400))*F[i]]});V=gauss(V,7,false);
-  const len=(n-1)*step,ta=Math.min(it.w*1.300,len*.3),tb=Math.min(it.w*1.900,len*.38);
-  return O.map((q,i)=>{const a=clamp(i*step/ta),b=done?clamp((n-1-i)*step/tb):1,z=it.ring?1:lerp(.78,1,Math.sin(a*1.571))*lerp(.6,1,Math.sin(b*1.571));return[q[0],q[1],it.w*V[i][0]*z]})}
+  const n=P.length,O=SOFT?fair(P,SOFT):P;
+  let V=O.map((_,i)=>{const a=Math.max(0,i-3),b=Math.min(n-1,i+3),v=(b-a)*step/Math.max(1,T[b]-T[a])/U;return[(1.040-.2*clamp(v/2.400))*F[i]]});V=gauss(V,5,false);
+  return O.map((q,i)=>[q[0],q[1],it.w*V[i][0]])}
 function ink(c,q){ // 획 하나를 한 덩어리로
   world(c);c.lineCap=c.lineJoin='round';
   if(q.length<2){const[x,y,w]=q[0],dot=r=>{c.beginPath();c.arc(x,y,r,0,7);c.fill()};c.globalCompositeOperation='source-atop';c.fillStyle='rgba(255,248,240,.07)';for(const d of[1.500,3,5])dot(w/2+d);c.globalCompositeOperation='destination-out';c.fillStyle='#000';dot(w/2);c.globalCompositeOperation='source-over';return screen(c)}
@@ -168,8 +157,9 @@ function ink(c,q){ // 획 하나를 한 덩어리로
   for(const g of[1.200,2.800,5]){shape(g);c.fill()}
   c.globalCompositeOperation='destination-out';c.strokeStyle='#000';
   for(let i=1;i<n;i++){const a=q[i-1],b=q[i];c.lineWidth=(a[2]+b[2])/2;c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()}
+  c.fillStyle='#000';for(let i=4;i<n-4;i+=5){const p=q[i],b=q[i+1],r=rng(i*7919+Math.round(q[0][0]*13));if(r()>.22)continue;const g=Math.atan2(b[1]-p[1],b[0]-p[0])+Math.PI/2,o=(p[2]/2+.5+r()*2)*(r()<.5?-1:1);c.beginPath();c.arc(p[0]+Math.cos(g)*o,p[1]+Math.sin(g)*o,.5+r()*.8,0,7);c.fill()} // 드문드문 남는 작은 물기
   c.globalCompositeOperation='source-over';screen(c)}
-function present(){if(!dirty)return;dirty=false;const v=ctx.View;v.setTransform(1,0,0,1,0,0);v.globalCompositeOperation='copy';v.drawImage(ctx.Fog.canvas,0,0);v.globalCompositeOperation='source-over';for(const c of cur.values())if(c.it.t==='f')ink(v,refine(c.it,false))}
+function present(){if(!dirty)return;dirty=false;const v=ctx.View;v.setTransform(1,0,0,1,0,0);v.globalCompositeOperation='copy';v.drawImage(ctx.Fog.canvas,0,0);v.globalCompositeOperation='source-over';for(const c of cur.values())if(c.it.t==='f')ink(v,refine(c.it))}
 let puff=null;
 function breath(a,b,w){
   const r=Math.ceil(w*S),n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(w*.35)));
@@ -182,7 +172,7 @@ function breath(a,b,w){
 function dripTo(d,to){ // 물방울 자국을 to 길이까지
   const c=ctx.Fog;world(c);c.lineCap='round';c.globalCompositeOperation='destination-out';c.strokeStyle='#000';c.lineWidth=d.w;
   const X=y=>d.x+Math.sin(y*.045+d.x)*Math.min(3,y*.04);
-  c.beginPath();c.moveTo(X(d.at||0),d.y+(d.at||0));for(let y=(d.at||0)+2;y<=to;y+=2)c.lineTo(X(y),d.y+y);c.stroke();d.at=to;
+  c.beginPath();c.moveTo(X(d.at||0),d.y+(d.at||0));for(let y=(d.at||0)+2;y<to;y+=2)c.lineTo(X(y),d.y+y);c.lineTo(X(to),d.y+to+.01);c.stroke();d.at=to;
   if(to>=d.l){c.beginPath();c.arc(X(to),d.y+to,d.w*.95,0,7);c.fillStyle='#000';c.fill();c.globalCompositeOperation='source-over';c.fillStyle='rgba(255,240,225,.6)';c.beginPath();c.arc(X(to)-d.w*.3,d.y+to-d.w*.3,d.w*.25,0,7);c.fill()}
 }
 const pics=new Map;
@@ -228,8 +218,8 @@ stage.addEventListener('pointermove',e=>{
 const up=e=>{
   if(placing){grabOff=null;document.body.classList.remove('busy');return}
   const c=cur.get(e.pointerId);if(!c)return;cur.delete(e.pointerId);const it=c.it;
-  if(it.t==='f'){it.q=refine(it,true);it.p=null;ink(ctx.Fog,it.q);
-    const len=it.q.length*2.500*it.u;if(st.drip&&len>150&&Math.random()<.2){const lo=it.q.reduce((a,b)=>b[1]>a[1]?b:a),d={x:lo[0],y:lo[1]+lo[2]*.3,w:Math.min(4,1.600+it.w*.09),l:Math.round(30+Math.random()*100),at:0};it.d.push(d);if(calm)dripTo(d,d.l);else live.add(d)}}
+  if(it.t==='f'){it.q=refine(it);it.p=null;ink(ctx.Fog,it.q);
+    const len=it.q.length*2.500*it.u;if(st.drip&&len>90&&Math.random()<.25){const lo=it.q.reduce((a,b)=>b[1]>a[1]?b:a),d={x:lo[0],y:lo[1]+lo[2]*.3,w:Math.min(4,1.600+it.w*.09),l:Math.round(30+Math.random()*100),at:0};it.d.push(d);if(calm)dripTo(d,d.l);else live.add(d)}}
   dirty=true;if(!cur.size)document.body.classList.remove('busy');ui();
 };
 stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
