@@ -75,8 +75,8 @@ let S=1,OX=0,OY=0,pw=1,ph=1,fogView=null,img={},base={};
 
 /* ───── 저장되는 상태 ───── */
 const KEY='foggy-window-v1';
-let st={items:[],size:16,weather:'snow',fade:false,drip:true,font:0},redoS=[],hint=true;
-const plain=()=>({...st,hint});
+let st={items:[],size:16,weather:'snow',fade:false,drip:true,font:0},redoS=[];
+const plain=()=>({...st});
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(plain()))}catch(e){}};
 
 /* ───── 도장 (100×100 안에 직접 그린 선) ───── */
@@ -164,13 +164,12 @@ function paint(it){
   for(const d of it.d||[]){if(live.has(d))continue;d.at=0;dripTo(d,d.l)}
 }
 function base0(){const c=ctx.Fog;screen(c);c.globalCompositeOperation='copy';c.drawImage(fogView,0,0);c.globalCompositeOperation='source-over'}
-const HINT=()=>{const m=(pw*(pw<ph?.57:.5)-OX)/S,y=(ph*.36-OY)/S,w=Math.min(620,pw/S*.68);return[{k:'t',v:'손가락으로 그려 보세요',f:0,x:m,y,z:w,r:-3},{k:'s',v:12,x:m,y:y+w*.24,z:w*.19,r:6}]};
-function redraw(){live.clear();base0();if(hint&&!st.items.length)HINT().forEach(o=>obj(o));st.items.forEach(paint);if(placing){snap=grab();obj(placing)}ui()}
+function redraw(){live.clear();base0();st.items.forEach(paint);if(placing){snap=grab();obj(placing)}ui()}
 const grab=()=>{const c=mk(pw,ph);c.getContext('2d').drawImage(ctx.Fog.canvas,0,0);return c};
 
 /* ───── 손가락 입력 ───── */
 let tool='finger',cur=new Map,live=new Set,placing=null,snap=null,lastDraw=0,grabOff=null;
-function begin(it){if(hint){hint=false;if(!st.items.length)base0()}st.items.push(it);redoS=[];lastDraw=performance.now()}
+function begin(it){st.items.push(it);redoS=[];lastDraw=performance.now()}
 stage.addEventListener('pointerdown',e=>{
   if(e.button)return;e.preventDefault();document.activeElement?.blur();panel(null);
   try{stage.setPointerCapture(e.pointerId)}catch(_){}
@@ -200,7 +199,6 @@ stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up
 /* ───── 도장·글씨·사진 놓기 ───── */
 function preview(){const c=ctx.Fog;screen(c);c.globalCompositeOperation='copy';c.drawImage(snap,0,0);c.globalCompositeOperation='source-over';obj(placing)}
 function place(o){
-  if(hint){hint=false;if(!st.items.length)base0()}
   for(const d of live)dripTo(d,d.l);live.clear();
   const v=pw/S;placing={x:(pw*.5-OX)/S,y:(ph*.4-OY)/S,z:Math.min(o.k==='s'?180:o.k==='t'?460:420,v*.7),r:0,...o};
   $('pSize').value=placing.z;$('pRot').value=0;$('lThr').hidden=o.k!=='i';snap=grab();preview();panel(null);ui();
@@ -277,7 +275,7 @@ const PANELS={stamp:'pStamp',text:'pText',view:'pView'};let open=null;
 function panel(k){open=k;for(const n in PANELS)$(PANELS[n]).hidden=n!==k;ui()}
 const undo=()=>{if(!st.items.length)return;redoS.push(st.items.pop());redraw();save()},redo=()=>{if(!redoS.length)return;st.items.push(redoS.pop());lastDraw=performance.now();redraw();save()};
 const ACT={finger(){tool='finger';panel(null)},breath(){tool='breath';panel(null)},stamp(){panel(open==='stamp'?null:'stamp')},text(){panel(open==='text'?null:'text')},pic(){panel(null);$('fPic').click()},undo,redo,
- clear(){if(!st.items.length&&!hint)return;const old=st.items;hint=false;st.items=[];redoS=old.slice().reverse();panel(null);redraw();save();if(old.length)say('김이 새로 서렸어요. 다시 누르기로 되살릴 수 있어요')},view(){panel(open==='view'?null:'view')},save(){panel(null);savePng()}};
+ clear(){if(!st.items.length)return;const old=st.items;st.items=[];redoS=old.slice().reverse();panel(null);redraw();save();if(old.length)say('김이 새로 서렸어요. 다시 누르기로 되살릴 수 있어요')},view(){panel(open==='view'?null:'view')},save(){panel(null);savePng()}};
 const btn=(k,l)=>`<button class="t" id="b-${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>${l}</button>`;
 $('bar').innerHTML=btn('finger','손가락')+btn('breath','입김')+btn('stamp','도장')+btn('text','글씨')+btn('pic','사진')+'<div class="size"><i></i><input type="range" id="size" min="5" max="90" aria-label="손끝 굵기"><i></i></div>'+btn('undo','되돌리기')+btn('redo','다시')+btn('clear','새 김')+btn('view','창밖')+btn('save','저장');
 for(const k in ACT)$('b-'+k).onclick=ACT[k];
@@ -304,12 +302,12 @@ let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(img
 
 async function start(d){
   if(!d?.items)try{d=JSON.parse(localStorage.getItem(KEY))}catch(_){}
-  if(d?.items){const{hint:h,...r}=d;st={...st,...r};hint=h!==false&&!r.items.length}
+  if(d?.items){const{hint:_,...r}=d;st={...st,...r}}
   const n=new Date;$('txt').value=`${n.getFullYear()}. ${n.getMonth()+1}. ${n.getDate()} — Snow Day`;$('txt').style.fontFamily=`"${FONTS[st.font][0]}","Nanum Pen Script"`;$('size').value=st.size;
   const[c,f,r]=await Promise.all([load(SRC.clear),load(SRC.fog),load(SRC.front)]);img={clear:c,fog:f,front:r};base.img={...img};
   for(const i of st.items)if(i.k==='i'&&i.src)try{pics.set(i.v,await load(i.src))}catch(_){}
   layout();if(calm)weather(0);requestAnimationFrame(tick);
-  const all=[...st.items.filter(i=>i.k==='t'),...HINT().filter(i=>i.k==='t')];await Promise.all(all.map(i=>fontReady(i.f,i.v)));if(!cur.size&&(hint||st.items.some(i=>i.k==='t')))redraw();
+  const all=st.items.filter(i=>i.k==='t');await Promise.all(all.map(i=>fontReady(i.f,i.v)));if(!cur.size&&all.length)redraw();
 }
 const hot=window.claude?.hot;hot?.snapshot?.(plain);hot?.ready?hot.ready(start):start(hot?.data);
 }
