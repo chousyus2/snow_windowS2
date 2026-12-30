@@ -148,17 +148,40 @@ function refine(it){
   const n=P.length,O=SOFT?fair(P,SOFT):P;
   let V=O.map((_,i)=>{const a=Math.max(0,i-3),b=Math.min(n-1,i+3),v=(b-a)*step/Math.max(1,T[b]-T[a])/U;return[(1.040-.2*clamp(v/2.400))*F[i]]});V=gauss(V,5,false);
   return O.map((q,i)=>[q[0],q[1],it.w*V[i][0]])}
-function ink(c,q){ // 획 하나를 한 덩어리로
+/* 닦인 자리의 질감. 512칸짜리 무늬를 이어 붙여 쓴다
+   RAG: 김이 물방울 단위로 뜯긴 가장자리 / FILM: 손가락이 지나간 뒤 유리에 남은 얇은 물막과 잔방울 */
+const tile=f=>{const c=mk(1024,1024),x=c.getContext('2d');x.scale(2,2);f(x,(px,py,q,g=1)=>{for(const dx of[0,512,-512])for(const dy of[0,512,-512]){const X=px+dx,Y=py+dy;if(X<-q||X>512+q||Y<-q*g||Y>512+q*g)continue;x.beginPath();x.ellipse(X,Y,q,q*g,0,0,7);x.fill()}});return c};
+const RAG=tile((x,dot)=>{const r=rng(11);x.fillStyle='rgba(0,0,0,.8)';for(let i=0;i<30000;i++)dot(r()*512,r()*512,.45+r()*r()*1.500,1+r()*.5)});
+const FILM=tile((x,dot)=>{const r=rng(23);
+  for(let i=0;i<150;i++){const q=16+r()*34;x.fillStyle=`rgba(206,192,188,${.014+r()*.022})`;const a=r()*512,b=r()*512;for(let k=1;k>.2;k-=.2)dot(a,b,q*k)}
+  for(let i=0;i<15000;i++){x.fillStyle=`rgba(222,212,208,${.1+r()*.22})`;dot(r()*512,r()*512,.3+r()*.45)}
+  for(let i=0;i<2300;i++){const a=r()*512,b=r()*512,q=.55+r()*r()*1.200;x.fillStyle='rgba(20,16,24,.3)';dot(a+.25,b+.45,q);x.fillStyle=`rgba(226,216,212,${.28+r()*.34})`;dot(a,b,q*.8)}});
+const pat=(c,t,z=1)=>{const p=c.createPattern(t,'repeat');p.setTransform(new DOMMatrix().scale(.5/z));return p};
+function bead(c,x,y,q,a=1){ // 빛을 머금은 물방울 하나
+  c.fillStyle=`rgba(24,18,26,${.34*a})`;c.beginPath();c.arc(x+q*.15,y+q*.3,q*1.080,0,7);c.fill();
+  c.fillStyle=`rgba(206,192,186,${.5*a})`;c.beginPath();c.arc(x,y,q*.85,0,7);c.fill();
+  c.fillStyle=`rgba(255,248,238,${.8*a})`;c.beginPath();c.arc(x-q*.25,y-q*.32,q*.32,0,7);c.fill()}
+function ink(c,q0){ // 획 하나: 물기 밀어내기 → 거칠게 뜯긴 가장자리 → 닦기 → 물막 → 물방울
   world(c);c.lineCap=c.lineJoin='round';
-  if(q.length<2){const[x,y,w]=q[0],dot=r=>{c.beginPath();c.arc(x,y,r,0,7);c.fill()};c.globalCompositeOperation='source-atop';c.fillStyle='rgba(255,248,240,.07)';for(const d of[1.500,3,5])dot(w/2+d);c.globalCompositeOperation='destination-out';c.fillStyle='#000';dot(w/2);c.globalCompositeOperation='source-over';return screen(c)}
-  const n=q.length,side=(g,s)=>q.map((p,i)=>{const a=q[Math.max(0,i-1)],b=q[Math.min(n-1,i+1)],l=dist(a,b)||1,h=(p[2]/2+g)*s;return[p[0]-(b[1]-a[1])/l*h,p[1]+(b[0]-a[0])/l*h]});
-  const shape=g=>{const a=side(g,1),b=side(g,-1).reverse();c.beginPath();a.concat(b).forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();for(const p of[q[0],q[n-1]]){c.moveTo(p[0]+p[2]/2+g,p[1]);c.arc(p[0],p[1],p[2]/2+g,0,6.283)}};
-  c.globalCompositeOperation='source-atop';c.fillStyle='rgba(255,248,240,.06)'; // 손가락에 밀려난 물기
-  for(const g of[1.200,2.800,5]){shape(g);c.fill()}
-  c.globalCompositeOperation='destination-out';c.strokeStyle='#000';
-  for(let i=1;i<n;i++){const a=q[i-1],b=q[i];c.lineWidth=(a[2]+b[2])/2;c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()}
-  c.fillStyle='#000';for(let i=4;i<n-4;i+=5){const p=q[i],b=q[i+1],r=rng(i*7919+Math.round(q[0][0]*13));if(r()>.22)continue;const g=Math.atan2(b[1]-p[1],b[0]-p[0])+Math.PI/2,o=(p[2]/2+.5+r()*2)*(r()<.5?-1:1);c.beginPath();c.arc(p[0]+Math.cos(g)*o,p[1]+Math.sin(g)*o,.5+r()*.8,0,7);c.fill()} // 드문드문 남는 작은 물기
-  c.globalCompositeOperation='source-over';screen(c)}
+  const sd=q0[0][0]*.13+q0[0][1]*.07,rd=rng(Math.round(sd*1e3)),dab=q0.length<2;
+  let q=dab?[q0[0],[q0[0][0]+.3,q0[0][1]+.2,q0[0][2]]]:q0.map((p,i)=>[p[0],p[1],p[2]*(1+.045*Math.sin(i*.21+sd)+.035*Math.sin(i*.53+sd*3))]); // 누르는 힘이 조금씩 달라진다
+  const n=q.length,W0=q[0][2],nor=i=>{const a=q[Math.max(0,i-1)],b=q[Math.min(n-1,i+1)],l=dist(a,b)||1;return[-(b[1]-a[1])/l,(b[0]-a[0])/l]};
+  const N=q.map((_,i)=>nor(i)),side=(g,k)=>q.map((p,i)=>{const h=Math.max(.2,p[2]/2+g)*k;return[p[0]+N[i][0]*h,p[1]+N[i][1]*h]});
+  const shape=g=>{const a=side(g,1),b=side(g,-1).reverse();c.beginPath();a.concat(b).forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();for(const p of[q[0],q[n-1]]){const h=Math.max(.2,p[2]/2+g);c.moveTo(p[0]+h,p[1]);c.arc(p[0],p[1],h,0,6.2832,true)}};
+  c.globalCompositeOperation='source-atop';c.fillStyle='rgba(255,248,240,.055)';for(const g of[2.500,4.500,7]){shape(g);c.fill()}
+  c.globalCompositeOperation='destination-out';const R=pat(c,RAG),e1=Math.min(1,W0*.07);c.fillStyle='rgba(0,0,0,.2)';for(const g of[1.900,1.100,.3]){shape(g*e1);c.fill()} // 부드럽게 옅어지는 가장자리
+  c.fillStyle=R;c.globalAlpha=.3;shape(2.400*e1);c.fill();c.globalAlpha=.55;shape(.9*e1);c.fill();c.globalAlpha=1;
+  const inn=Math.min(1.300,W0*.08);c.strokeStyle='#000';for(let i=1;i<n;i++){const a=q[i-1],b=q[i];c.lineWidth=Math.max(.8,(a[2]+b[2])/2-inn*2);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()}
+  c.globalCompositeOperation='source-over';c.fillStyle=pat(c,FILM);shape(0);c.fill();
+  if(W0>7&&n>6)for(const o of[-.3,-.08,.2,.36]){ // 손끝이 끌고 간 결
+    const l=o+(rd()-.5)*.1;c.beginPath();for(let i=1;i<n-1;i++){const p=q[i],h=p[2]*l;c[i>1?'lineTo':'moveTo'](p[0]+N[i][0]*h,p[1]+N[i][1]*h)}
+    c.setLineDash([14+rd()*50,6+rd()*26,5+rd()*22,10+rd()*34]);c.lineWidth=.5+rd()*W0*.05;c.strokeStyle=`rgba(224,212,207,${.1+rd()*.1})`;c.stroke()}
+  c.setLineDash([]);
+  for(let i=2;i<n-2;i+=2)for(const k of[1,-1]){const v=rd(),z=rd(),o=rd();if(v>(N[i][1]*k>.3?.3:.13))continue; // 물방울은 아래쪽 가장자리에 더 맺힌다
+    const h=(q[i][2]/2-.6+o*2)*k;bead(c,q[i][0]+N[i][0]*h,q[i][1]+N[i][1]*h,.7+z*z*1.700,.9)}
+  const e=q[n-1],m=Math.max(0,n-4),dx=e[0]-q[m][0],dy=e[1]-q[m][1],dl=Math.hypot(dx,dy)||1; // 획 끝에 밀려 모인 물
+  for(let i=0;i<4;i++){const g=Math.atan2(dy/dl,dx/dl)+(rd()-.5)*2.400,h=e[2]/2+rd()*1.500;bead(c,e[0]+Math.cos(g)*h,e[1]+Math.sin(g)*h,.8+rd()*1.300)}
+  screen(c)}
 function present(){if(!dirty)return;dirty=false;const v=ctx.View;v.setTransform(1,0,0,1,0,0);v.globalCompositeOperation='copy';v.drawImage(ctx.Fog.canvas,0,0);v.globalCompositeOperation='source-over';for(const c of cur.values())if(c.it.t==='f')ink(v,refine(c.it))}
 let puff=null;
 function breath(a,b,w){
@@ -178,14 +201,16 @@ function dripTo(d,to){ // 물방울 자국을 to 길이까지
 const pics=new Map;
 function obj(it,c=ctx.Fog){
   world(c);c.translate(it.x,it.y);c.rotate(it.r*Math.PI/180);c.lineCap=c.lineJoin='round';
-  const draw=()=>{
-    if(it.k==='s'){const z=it.z/100;c.save();c.scale(z,z);c.translate(-50,-50);const q=STAMPS[it.v],h=new Path2D(q[1]);c.lineWidth=q[2]?(it.glow?5:1.500):it.glow?9:5;c.stroke(h);if(q[2]&&!it.glow)c.fill(h);c.restore()}
-    else if(it.k==='t'){const f=FONTS[it.f],n=[...it.v].length;c.font=`${f[2]} 100px "${f[0]}","Nanum Pen Script",cursive`;c.textAlign='center';c.textBaseline='middle';
-      const z=it.z/Math.max(100,c.measureText(it.v).width);c.save();c.scale(z,z);c.lineWidth=it.glow?9:3.500;c.strokeText(it.v,0,0);if(!it.glow)c.fillText(it.v,0,0);c.restore()}
-    else{const p=pics.get(it.v);if(p&&!it.glow){const h=it.z*p.height/p.width;c.drawImage(p,-it.z/2,-h/2,it.z,h)}}};
-  c.globalCompositeOperation='source-atop';c.strokeStyle='rgba(255,248,240,.13)';it.glow=1;draw();delete it.glow;
-  c.globalCompositeOperation='destination-out';c.strokeStyle=c.fillStyle='#000';draw();screen(c);
-}
+  const draw=(g,style)=>{ // g: 선을 몇 칸 넓히거나 좁힐지
+    if(it.k==='s'){const z=it.z/100,q=STAMPS[it.v],h=new Path2D(q[1]);c.save();c.scale(z,z);c.translate(-50,-50);c.strokeStyle=c.fillStyle=style(z);c.lineWidth=Math.max(.6,(q[2]?1.500:5)+g*2/z);c.stroke(h);if(q[2])c.fill(h);c.restore()}
+    else if(it.k==='t'){const f=FONTS[it.f];c.save();c.font=`${f[2]} 100px "${f[0]}","Nanum Pen Script",cursive`;c.textAlign='center';c.textBaseline='middle';
+      const z=it.z/Math.max(100,c.measureText(it.v).width);c.scale(z,z);c.strokeStyle=c.fillStyle=style(z);c.lineWidth=Math.max(.4,3.500+g*2/z);c.strokeText(it.v,0,0);if(g<=0)c.fillText(it.v,0,0);c.restore()}};
+  if(it.k==='i'){const p=pics.get(it.v);c.globalCompositeOperation='destination-out';if(p){const h=it.z*p.height/p.width;c.drawImage(p,-it.z/2,-h/2,it.z,h)}c.globalCompositeOperation='source-over';return screen(c)}
+  c.globalCompositeOperation='source-atop';for(const g of[2.200,4])draw(g,()=>'rgba(255,248,240,.07)');
+  c.globalCompositeOperation='destination-out';draw(.8,()=>'rgba(0,0,0,.28)');c.globalAlpha=.5;draw(1,z=>pat(c,RAG,z));c.globalAlpha=1;draw(-.4,()=>'#000');
+  c.globalCompositeOperation='source-over';if(it.k==='s'&&STAMPS[it.v][2]){const z=it.z/100;c.save();c.scale(z,z);c.translate(-50,-50);c.fillStyle=pat(c,FILM,z);c.fill(new Path2D(STAMPS[it.v][1]));c.restore()}
+  else if(it.k==='s')draw(0,z=>pat(c,FILM,z));
+  screen(c)}
 function paint(it){
   if(it.k)return obj(it);
   if(it.t==='b'){it.p.forEach((q,i)=>breath(it.p[Math.max(0,i-1)],q,it.w));return}
